@@ -56,25 +56,25 @@ jobs:
           ./unixnu tree
 
       - name: Resolve decrypted OS image
-        id: os
         working-directory: UniXNU
         run: |
-          OS=$(python3 - <<'PY'
+          python3 - <<'PY' > os-resolve.log 2>&1
           import sys; sys.path.insert(0, 'scripts')
           from unixnu.cli import Context, parser
           from unixnu.ipsw import Ipsw
           ctx = Context(parser().parse_args(['status', '-D', '../UniXNU-iceland']))
-          print(Ipsw(ctx).disk_image('OS'))
+          open('os_path.txt', 'w').write(str(Ipsw(ctx).disk_image('OS')))
           PY
-          )
-          echo "os=$OS" >> "$GITHUB_OUTPUT"
+          echo "os=$(cat os_path.txt)"
+          tail -5 os-resolve.log
 
       - name: Generate Data seed (UUID matches prebuilt kernel)
         working-directory: UniXNU
         run: |
+          OS=$(cat os_path.txt)
           TREE=$(ls -d out/iceland/macos-27.3-26C5035r/*/tree | head -1)
           printf '{"name":"unixnu","password":"password"}\n' \
-            | sudo python3 "$TREE/scripts/make-macos-data-seed.py" "${{ steps.os.outputs.os }}" runtime/data.dbr \
+            | sudo python3 "$TREE/scripts/make-macos-data-seed.py" "$OS" runtime/data.dbr \
                   --gib 128 --skip-setup \
                   --volume-uuid 0D5A03BA-A045-4978-B6C0-F38FEBD8EC96 \
                   --user-stdin --auto-login
