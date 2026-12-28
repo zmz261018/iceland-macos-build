@@ -65,7 +65,7 @@ jobs:
       - name: Prepare kernel + firmware
         run: |
           gzip -dc kernel.macho.gz > kernel.macho
-          ls -la kernel.macho SILICIUM_UEFI.fd
+          ls -la kernel.macho kernel.json SILICIUM_UEFI.fd
 
       - name: defconfig + fetch + tree
         working-directory: UniXNU
