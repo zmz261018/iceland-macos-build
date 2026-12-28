@@ -60,6 +60,14 @@ jobs:
       - name: defconfig + fetch + tree
         working-directory: UniXNU
         run: |
+          python3 - <<'PY'
+          p = '../UniXNU-iceland/board.toml'
+          s = open(p).read()
+          s = s.replace('data_gib = 128\nskip_setup = true\n',
+                        'data_gib = 128\nskip_setup = true\ngpu_addon = false\n', 1)
+          open(p, 'w').write(s)
+          print('board.toml: gpu_addon=false (first-boot milestone)')
+          PY
           ./unixnu defconfig iceland_macos_defconfig -D ../UniXNU-iceland
           ./unixnu fetch
           ./unixnu tree
