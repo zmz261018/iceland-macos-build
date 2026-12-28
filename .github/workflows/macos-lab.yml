@@ -40,6 +40,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install ipsw (fetches AEA key)
+        run: brew install blacktop/tap/ipsw
+
       - name: Prepare kernel + firmware
         run: |
           gzip -dc kernel.macho.gz > kernel.macho
