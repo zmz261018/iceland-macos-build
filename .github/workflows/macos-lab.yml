@@ -1,0 +1,105 @@
+name: macos-lab
+
+# 无 Mac 环境：在 GitHub macOS runner 上完成 iceland 的 payload + boot.img。
+# 复用已编译好的 kernel.macho（gzip 后提交）与 SILICIUM_UEFI.fd，跳过内核编译，无需闭源固件。
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout UniXNU (pinned)
+        run: |
+          git init UniXNU
+          cd UniXNU
+          git remote add origin https://github.com/UniXNU/UniXNU.git
+          git fetch --depth 1 origin fed8ee0afac76b60b02ef549c244bc39ec4dc63c
+          git checkout FETCH_HEAD
+          git submodule update --init --recursive --depth 1
+
+      - name: Checkout device + uefi (pinned)
+        run: |
+          git init UniXNU-iceland
+          cd UniXNU-iceland
+          git remote add origin https://github.com/UniXNU/UniXNU-iceland.git
+          git fetch --depth 1 origin 38dd211647c174e45a36867a1075b7069f570db6
+          git checkout FETCH_HEAD
+          cd ..
+          git init uefi-iceland
+          cd uefi-iceland
+          git remote add origin https://github.com/UniXNU/uefi-iceland.git
+          git fetch --depth 1 origin 4972f097dbd28a88a7480f5cb3e0f20e0a7c6c4d
+          git checkout FETCH_HEAD
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Prepare kernel + firmware
+        run: |
+          gzip -dc kernel.macho.gz > kernel.macho
+          ls -la kernel.macho SILICIUM_UEFI.fd
+
+      - name: defconfig + fetch + tree
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig iceland_macos_defconfig -D ../UniXNU-iceland
+          ./unixnu fetch
+          ./unixnu tree
+
+      - name: Resolve decrypted OS image
+        id: os
+        working-directory: UniXNU
+        run: |
+          OS=$(python3 - <<'PY'
+          import sys; sys.path.insert(0, 'scripts')
+          from unixnu.cli import Context, parser
+          from unixnu.ipsw import Ipsw
+          ctx = Context(parser().parse_args(['status', '-D', '../UniXNU-iceland']))
+          print(Ipsw(ctx).disk_image('OS'))
+          PY
+          )
+          echo "os=$OS" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Data seed (UUID matches prebuilt kernel)
+        working-directory: UniXNU
+        run: |
+          TREE=$(ls -d out/iceland/macos-27.3-26C5035r/*/tree | head -1)
+          printf '{"name":"unixnu","password":"password"}\n' \
+            | sudo python3 "$TREE/scripts/make-macos-data-seed.py" "${{ steps.os.outputs.os }}" runtime/data.dbr \
+                  --gib 128 --skip-setup \
+                  --volume-uuid 0D5A03BA-A045-4978-B6C0-F38FEBD8EC96 \
+                  --user-stdin --auto-login
+          ls -la runtime/data.dbr
+
+      - name: Build payload
+        working-directory: UniXNU
+        run: |
+          ./unixnu build payload \
+            --kernel "$GITHUB_WORKSPACE/kernel.macho" \
+            --data-ramdisk runtime/data.dbr
+
+      - name: Build boot image
+        working-directory: UniXNU
+        run: |
+          DTB=$(ls -d out/iceland/macos-27.3-26C5035r/*/device-tree/hardware.dtb | head -1)
+          echo "dtb=$DTB"
+          ./unixnu bootimg \
+            --uefi ../uefi-iceland \
+            --fd "$GITHUB_WORKSPACE/SILICIUM_UEFI.fd" \
+            --dtb "$DTB" -o boot.img
+          ls -la boot.img
+
+      - name: Upload images
+        uses: actions/upload-artifact@v4
+        with:
+          name: images-macos
+          path: |
+            UniXNU/boot.img
+            UniXNU/out/iceland/macos-27.3-26C5035r/*/payload/payload.img
+            UniXNU/out/iceland/macos-27.3-26C5035r/*/kernel/kernel.macho
