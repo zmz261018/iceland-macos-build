@@ -55,6 +55,13 @@ jobs:
           mformat -V | head -1
           dtc --version | head -1
 
+      - name: Install Rust toolchain (for NativeMetal)
+        run: |
+          rustup component add rust-src
+          rustup target add arm64e-apple-darwin 2>/dev/null || echo "arm64e-apple-darwin will use -Z build-std"
+          rustc --version
+          cargo --version
+
       - name: Prepare kernel + firmware
         run: |
           gzip -dc kernel.macho.gz > kernel.macho
@@ -66,10 +73,13 @@ jobs:
           python3 - <<'PY'
           p = '../UniXNU-iceland/board.toml'
           s = open(p).read()
-          s = s.replace('data_gib = 128\nskip_setup = true\n',
-                        'data_gib = 128\nskip_setup = true\ngpu_addon = false\n', 1)
+          # 开启 GPU 加速：把 Adreno740（KMD 头文件）+ NativeMetal（Metal 后端）加入 [components]
+          if '"Adreno740"' not in s:
+              s = s.replace('"AdrenoFirmware",\n', '"Adreno740",\n  "AdrenoFirmware",\n', 1)
+          if '"NativeMetal"' not in s:
+              s = s.replace('"AdrenoPM4",\n', '"AdrenoPM4",\n  "NativeMetal",\n', 1)
           open(p, 'w').write(s)
-          print('board.toml: gpu_addon=false (first-boot milestone)')
+          print('board.toml: Adreno740 + NativeMetal added (gpu_addon=true)')
           PY
           ./unixnu defconfig iceland_macos_defconfig -D ../UniXNU-iceland
           ./unixnu fetch
