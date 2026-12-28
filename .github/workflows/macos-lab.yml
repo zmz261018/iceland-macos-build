@@ -104,6 +104,7 @@ jobs:
         working-directory: UniXNU
         run: |
           ./unixnu build payload \
+            --uefi ../uefi-iceland \
             --kernel "$GITHUB_WORKSPACE/kernel.macho" \
             --data-ramdisk runtime/data.dbr \
             --unique-chip-id 00000001
