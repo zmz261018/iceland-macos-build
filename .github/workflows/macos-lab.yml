@@ -43,14 +43,16 @@ jobs:
       - name: Install ipsw (fetches AEA key)
         run: brew install blacktop/tap/ipsw
 
-      - name: Install GPU plugin build deps (bison/flex/ninja/glslang)
+      - name: Install build tools (dtc/mtools/llvm/bison/flex/ninja/glslang)
         run: |
-          brew install bison flex ninja glslang
+          brew install dtc mtools llvm pkgconf bison flex ninja glslang
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
           echo "/opt/homebrew/opt/bison/bin" >> "$GITHUB_PATH"
           echo "/opt/homebrew/opt/flex/bin" >> "$GITHUB_PATH"
-          /opt/homebrew/opt/bison/bin/bison --version | head -1
-          glslangValidator --version | head -1
-          ninja --version
+          "$(brew --prefix llvm)/bin/llvm-nm" --version | head -1
+          "$(brew --prefix llvm)/bin/llvm-objcopy" --version | head -1
+          mformat -V | head -1
+          dtc --version | head -1
 
       - name: Prepare kernel + firmware
         run: |
